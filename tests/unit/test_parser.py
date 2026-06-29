@@ -10,6 +10,7 @@ from openapi_to_mcp.parser import (
     extract_endpoints,
     load_spec,
     make_tool_name,
+    merge_parameters,
     resolve_ref,
     resolve_schema,
 )
@@ -498,6 +499,62 @@ class TestExtractEndpoints:
         for endpoint in users_id_endpoints:
             id_param = next((p for p in endpoint["parameters"] if p["name"] == "id"), None)
             assert id_param is not None, f"{endpoint['method']} /users/{{id}} missing id parameter"
+
+    def test_operation_parameters_override_path_level_parameters(self) -> None:
+        """Test operation parameters override matching path-level parameters."""
+        shared_param = {
+            "name": "customerId",
+            "in": "path",
+            "required": True,
+            "description": "Shared path parameter",
+            "schema": {"type": "integer"},
+        }
+        operation_param = {
+            "name": "customerId",
+            "in": "path",
+            "required": True,
+            "description": "Operation-specific path parameter",
+            "schema": {"type": "string"},
+        }
+        spec = {
+            "openapi": "3.0.0",
+            "info": {"title": "Parameter Test API", "version": "1.0.0"},
+            "paths": {
+                "/customers/{customerId}": {
+                    "parameters": [
+                        shared_param,
+                        {
+                            "name": "tenantId",
+                            "in": "header",
+                            "required": True,
+                            "description": "Tenant identifier",
+                            "schema": {"type": "string"},
+                        },
+                    ],
+                    "get": {
+                        "operationId": "getCustomer",
+                        "parameters": [operation_param],
+                        "responses": {"200": {"description": "OK"}},
+                    },
+                }
+            },
+        }
+
+        assert merge_parameters([shared_param], [operation_param]) == [operation_param]
+
+        endpoints = extract_endpoints(spec)
+        endpoint = endpoints[0]
+        customer_params = [
+            param for param in endpoint["parameters"] if param["name"] == "customerId"
+        ]
+        tenant_param = next(
+            param for param in endpoint["parameters"] if param["name"] == "tenantId"
+        )
+
+        assert len(customer_params) == 1
+        assert customer_params[0]["description"] == "Operation-specific path parameter"
+        assert customer_params[0]["schema"]["type"] == "string"
+        assert tenant_param["schema"]["type"] == "string"
 
     def test_nested_resources_tool_names(self, nested_resources_spec: dict) -> None:
         """Test tool naming for nested resources uses operationId when provided."""
