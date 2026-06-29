@@ -156,6 +156,26 @@ def make_tool_name(method: str, path: str, operation_id: str | None) -> str:
     return action
 
 
+def merge_parameters(
+    path_parameters: list[dict[str, Any]], operation_parameters: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Merge OpenAPI path-item and operation parameters.
+
+    Operation parameters override path-item parameters with the same location
+    and name, as defined by the OpenAPI parameter merging rules.
+    """
+    merged: dict[tuple[str, str], dict[str, Any]] = {}
+
+    for param in path_parameters + operation_parameters:
+        if "$ref" in param:
+            merged[("$ref", param["$ref"])] = param
+            continue
+
+        merged[(param["in"], param["name"])] = param
+
+    return list(merged.values())
+
+
 def extract_endpoints(spec: dict[str, Any]) -> list[dict[str, Any]]:
     """Extract all endpoints from the OpenAPI spec."""
     endpoints = []
@@ -179,7 +199,10 @@ def extract_endpoints(spec: dict[str, Any]) -> list[dict[str, Any]]:
 
             # Extract parameters
             parameters = []
-            for param in operation.get("parameters", []) + path_item.get("parameters", []):
+            merged_parameters = merge_parameters(
+                path_item.get("parameters", []), operation.get("parameters", [])
+            )
+            for param in merged_parameters:
                 if "$ref" in param:
                     param = resolve_ref(spec, param["$ref"])
 
