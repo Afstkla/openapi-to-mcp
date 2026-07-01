@@ -395,6 +395,69 @@ class TestExtractEndpoints:
         assert param["required"] is False
         assert param["schema"]["type"] == "integer"
 
+    def test_extracts_xquik_openapi31_search_parameters(self) -> None:
+        """Test extraction of an API-key protected OpenAPI 3.1 search operation."""
+        spec = {
+            "openapi": "3.1.0",
+            "info": {"title": "Xquik API", "version": "1.0"},
+            "servers": [{"url": "https://xquik.com"}],
+            "components": {
+                "securitySchemes": {
+                    "apiKey": {"type": "apiKey", "name": "x-api-key", "in": "header"}
+                }
+            },
+            "paths": {
+                "/api/v1/x/tweets/search": {
+                    "get": {
+                        "operationId": "searchTweets",
+                        "summary": "Search X posts",
+                        "security": [{"apiKey": []}],
+                        "parameters": [
+                            {
+                                "name": "q",
+                                "in": "query",
+                                "required": True,
+                                "schema": {"type": "string"},
+                            },
+                            {
+                                "name": "queryType",
+                                "in": "query",
+                                "schema": {
+                                    "type": "string",
+                                    "enum": ["Latest", "Top"],
+                                    "default": "Latest",
+                                },
+                            },
+                            {
+                                "name": "limit",
+                                "in": "query",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 200,
+                                    "default": 20,
+                                },
+                            },
+                        ],
+                        "responses": {"200": {"description": "Search results"}},
+                    }
+                }
+            },
+        }
+
+        endpoints = extract_endpoints(spec)
+        search = next(e for e in endpoints if e["tool_name"] == "search_tweets")
+        params = {param["name"]: param for param in search["parameters"]}
+
+        assert search["method"] == "GET"
+        assert search["path"] == "/api/v1/x/tweets/search"
+        assert search["operation_id"] == "searchTweets"
+        assert search["description"] == "Search X posts"
+        assert params["q"]["required"] is True
+        assert params["queryType"]["schema"]["enum"] == ["Latest", "Top"]
+        assert params["queryType"]["schema"]["default"] == "Latest"
+        assert params["limit"]["schema"]["maximum"] == 200
+
     def test_extracts_request_body(self, simple_json_spec: dict) -> None:
         """Test that request bodies are correctly extracted."""
         endpoints = extract_endpoints(simple_json_spec)
