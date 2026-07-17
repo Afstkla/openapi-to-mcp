@@ -134,6 +134,23 @@ class TestResolveRef:
         assert resolved["required"] is True
         assert resolved["schema"]["type"] == "integer"
 
+    def test_ref_resolution_decodes_json_pointer_tokens(self) -> None:
+        """Test resolving component names with escaped slash and tilde characters."""
+        spec = {
+            "components": {
+                "schemas": {
+                    "Profile/User": {"type": "object"},
+                    "Profile~User": {"type": "string"},
+                }
+            }
+        }
+
+        slash = resolve_ref(spec, "#/components/schemas/Profile~1User")
+        tilde = resolve_ref(spec, "#/components/schemas/Profile~0User")
+
+        assert slash == {"type": "object"}
+        assert tilde == {"type": "string"}
+
     def test_missing_ref_returns_empty_dict(self, simple_json_spec: dict) -> None:
         """Test that a missing $ref returns an empty dict."""
         resolved = resolve_ref(simple_json_spec, "#/components/schemas/NonExistent")
