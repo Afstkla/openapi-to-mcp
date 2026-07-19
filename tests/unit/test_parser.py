@@ -134,6 +134,23 @@ class TestResolveRef:
         assert resolved["required"] is True
         assert resolved["schema"]["type"] == "integer"
 
+    def test_ref_resolution_decodes_json_pointer_tokens(self) -> None:
+        """Test resolving component names with escaped slash and tilde characters."""
+        spec = {
+            "components": {
+                "schemas": {
+                    "Profile/User": {"type": "object"},
+                    "Profile~User": {"type": "string"},
+                }
+            }
+        }
+
+        slash = resolve_ref(spec, "#/components/schemas/Profile~1User")
+        tilde = resolve_ref(spec, "#/components/schemas/Profile~0User")
+
+        assert slash == {"type": "object"}
+        assert tilde == {"type": "string"}
+
     def test_missing_ref_returns_empty_dict(self, simple_json_spec: dict) -> None:
         """Test that a missing $ref returns an empty dict."""
         resolved = resolve_ref(simple_json_spec, "#/components/schemas/NonExistent")
@@ -394,6 +411,69 @@ class TestExtractEndpoints:
         assert param["in"] == "query"
         assert param["required"] is False
         assert param["schema"]["type"] == "integer"
+
+    def test_extracts_xquik_openapi31_search_parameters(self) -> None:
+        """Test extraction of an API-key protected OpenAPI 3.1 search operation."""
+        spec = {
+            "openapi": "3.1.0",
+            "info": {"title": "Xquik API", "version": "1.0"},
+            "servers": [{"url": "https://xquik.com"}],
+            "components": {
+                "securitySchemes": {
+                    "apiKey": {"type": "apiKey", "name": "x-api-key", "in": "header"}
+                }
+            },
+            "paths": {
+                "/api/v1/x/tweets/search": {
+                    "get": {
+                        "operationId": "searchTweets",
+                        "summary": "Search X posts",
+                        "security": [{"apiKey": []}],
+                        "parameters": [
+                            {
+                                "name": "q",
+                                "in": "query",
+                                "required": True,
+                                "schema": {"type": "string"},
+                            },
+                            {
+                                "name": "queryType",
+                                "in": "query",
+                                "schema": {
+                                    "type": "string",
+                                    "enum": ["Latest", "Top"],
+                                    "default": "Latest",
+                                },
+                            },
+                            {
+                                "name": "limit",
+                                "in": "query",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 200,
+                                    "default": 20,
+                                },
+                            },
+                        ],
+                        "responses": {"200": {"description": "Search results"}},
+                    }
+                }
+            },
+        }
+
+        endpoints = extract_endpoints(spec)
+        search = next(e for e in endpoints if e["tool_name"] == "search_tweets")
+        params = {param["name"]: param for param in search["parameters"]}
+
+        assert search["method"] == "GET"
+        assert search["path"] == "/api/v1/x/tweets/search"
+        assert search["operation_id"] == "searchTweets"
+        assert search["description"] == "Search X posts"
+        assert params["q"]["required"] is True
+        assert params["queryType"]["schema"]["enum"] == ["Latest", "Top"]
+        assert params["queryType"]["schema"]["default"] == "Latest"
+        assert params["limit"]["schema"]["maximum"] == 200
 
     def test_extracts_request_body(self, simple_json_spec: dict) -> None:
         """Test that request bodies are correctly extracted."""

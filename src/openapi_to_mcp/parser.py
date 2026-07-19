@@ -33,7 +33,8 @@ def resolve_ref(spec: dict[str, Any], ref: str) -> dict[str, Any]:
     parts = ref[2:].split("/")
     current = spec
     for part in parts:
-        current = current.get(part, {})
+        token = part.replace("~1", "/").replace("~0", "~")
+        current = current.get(token, {})
     return current
 
 
